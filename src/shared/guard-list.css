@@ -1,0 +1,19 @@
+.guard-list{position:absolute;overflow:hidden;pointer-events:none;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;font-family:"Segoe UI","Microsoft YaHei",sans-serif;color:#fff;scrollbar-width:none}
+.guard-list[hidden]{display:none}
+.guard-list::-webkit-scrollbar{display:none}
+.guard-item{position:relative;flex:0 0 auto;width:calc(100% * var(--guard-list-item-scale,1));aspect-ratio:3/1;border:2px solid var(--glow,#42baff);border-radius:10px;overflow:hidden;background:#111a32;box-sizing:border-box;font-size:var(--guard-list-unit,14px);line-height:1.2;box-shadow:0 0 0 1px #0006,0 6px 18px #0008}
+.guard-item[data-level="3"]{--glow:#42baff;--tint:#0e3f66}
+.guard-item[data-level="2"]{--glow:#bd7aff;--tint:#33205c}
+.guard-item[data-level="1"]{--glow:#ffcc52;--tint:#5a4210}
+.guard-item-bg{position:absolute;inset:0;background:linear-gradient(100deg,var(--tint,#0e3f66) 0%,#111a32 52%,#0b1020 100%)}
+.guard-item-ship{position:absolute;right:-3%;top:50%;height:122%;transform:translateY(-50%);background-image:url('/src/overlay/assets/guard-ships-v1.png');background-repeat:no-repeat;image-rendering:pixelated;opacity:.32;pointer-events:none}
+.guard-item::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#070b16e6 0%,#070b1670 55%,#070b1600 100%);pointer-events:none}
+.guard-item[data-custom="true"]{background-size:cover;background-position:center;background-repeat:no-repeat}
+.guard-item[data-custom="true"] .guard-item-bg,.guard-item[data-custom="true"] .guard-item-ship{display:none}
+.guard-item-body{position:relative;z-index:1;display:flex;align-items:center;gap:4%;height:100%;padding:0 4%;box-sizing:border-box}
+.guard-item-avatar{flex:0 0 auto;height:62%;aspect-ratio:1;border-radius:50%;object-fit:cover;border:2px solid var(--glow,#42baff);background:#29415e;box-sizing:border-box}
+.guard-item-avatar[hidden]{display:none}
+.guard-item-fallback{display:grid;place-items:center;font-weight:700;color:#fff;font-size:1.25em}
+.guard-item-text{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.25em}
+.guard-item-name{font-weight:700;font-size:1.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px #000}
+.guard-item-term{color:var(--glow,#42baff);font-size:.95em;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px #000}

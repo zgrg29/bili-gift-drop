@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {defaults} from '../src/shared/rules.mjs';
-import {guardBox} from '../src/shared/guard.mjs';
+import {guardBox,guardSpriteStyle,guardTerm} from '../src/shared/guard.mjs';
 import {GuardMedia} from '../src/shared/guard-media.mjs';
 import {HistoryLedger} from '../src/shared/history.mjs';
 import {giftDisplayName} from '../src/shared/gift-names.mjs';
@@ -24,7 +24,7 @@ test('control panel executes in all locales, renders new strings and submits all
     }
     for(const id of ['demo','fields','language','status','warning','empty','events','room','includeFree','toast','obs','connection','disconnect','settings','clear','copy','count','price','loginSection','loginStatus','loginAccount','loginAvatar','loginAvatarFallback','loginUser','loginUid','loginHint','loginButton','logoutButton','loginPanel','loginQR','loginQRStatus','loginCookie','loginCookieButton','loginClose']){const e=new Element();e.id=id;}
     const preview=new Element(),iframe=new Element(),body=new Element();
-    const sandbox={guardBox,GuardMedia,HistoryLedger,giftDisplayName,defaults,Event:class{},t,Intl,JSON,Number,Map,console,Translator:{async availability(){return 'available';},async create(){return {async translate(text){return `T:${text}`;},destroy(){}};}},document:{documentElement:{},body,getElementById:id=>ids.get(id),createElement:()=>new Element(),querySelector:q=>q==='iframe'?iframe:preview,querySelectorAll:()=>elements.filter(e=>e.dataset.t)},localStorage:{getItem:()=>language,setItem(){}},navigator:{language},location:{origin:'http://test'},setTimeout:(fn,delay)=>{timers.set(++timerId,{fn,delay});return timerId;},clearTimeout:id=>timers.delete(id),EventSource:class{constructor(){events=this;}},window:{addEventListener(type,fn){listener=fn;}},fetch:async(url,options)=>{if(url==='/api/exchange-rate')return {ok:true,json:async()=>({rate:20,rateTime:Date.now(),fetchedAt:Date.now(),source:'test',error:null})};posted=JSON.parse(options.body);return {ok:true,json:async()=>({})};}};
+    const sandbox={guardBox,guardSpriteStyle,guardTerm,GuardMedia,HistoryLedger,giftDisplayName,defaults,Event:class{},t,Intl,JSON,Number,Map,console,Translator:{async availability(){return 'available';},async create(){return {async translate(text){return `T:${text}`;},destroy(){}};}},document:{documentElement:{},body,getElementById:id=>ids.get(id),createElement:()=>new Element(),querySelector:q=>q==='iframe'?iframe:preview,querySelectorAll:()=>elements.filter(e=>e.dataset.t)},localStorage:{getItem:()=>language,setItem(){}},navigator:{language},location:{origin:'http://test'},setTimeout:(fn,delay)=>{timers.set(++timerId,{fn,delay});return timerId;},clearTimeout:id=>timers.delete(id),EventSource:class{constructor(){events=this;}},window:{addEventListener(type,fn){listener=fn;}},fetch:async(url,options)=>{if(url==='/api/exchange-rate')return {ok:true,json:async()=>({rate:20,rateTime:Date.now(),fetchedAt:Date.now(),source:'test',error:null})};posted=JSON.parse(options.body);return {ok:true,json:async()=>({})};}};
     vm.runInNewContext(source,sandbox);
     events.onmessage({data:JSON.stringify({type:'init',data:{config:{...defaults,language},configured:true,status:'disconnected',warning:null,gifts:[]}})});
     const scPersistentToggle=ids.get('scPersistent');assert.ok(scPersistentToggle);assert.equal(scPersistentToggle.checked,false,'old configs default Super Chat permanent mode off');
@@ -90,6 +90,44 @@ test('control panel executes in all locales, renders new strings and submits all
     const scReset=elements.find(e=>e.dataset.t==='scReset');await scReset.onclick({preventDefault(){}});
     for(const key of ['scEnabled','scPersistent','scDisableScroll','scNewestPosition','scOpacity','scX','scY','scWidth','scHeight','scCollapse','scScrollSpeed'])assert.equal(posted[key],defaults[key]);
     assert.equal(Object.hasOwn(posted,'guardX'),false);
+    // Great Voyage list: independent module with its own toggles, scroll options,
+    // layout editor, per-tier background previews, reset and clear.
+    for(const key of ['guardEffectTitle','guardListTitle','guardListEnabled','guardListHint','guardListOpacity','guardListAutoScroll','guardListDirection','guardListNewest','guardListReset','guardListClear','guardListBackgroundHint'])assert.ok(elements.some(e=>e.dataset.t===key),key);
+    const guardListToggle=ids.get('guardListEnabled'),guardListAuto=ids.get('guardListAutoScroll');
+    assert.ok(guardListToggle);assert.equal(guardListToggle.checked,true,'the list is enabled by default');
+    assert.ok(guardListAuto);assert.equal(guardListAuto.checked,true,'auto-scroll is enabled by default');
+    assert.equal(ids.get('guardListDirectionUp').checked,true);
+    assert.equal(ids.get('guardListBottom').checked,true);
+    guardListToggle.checked=false;ids.get('settings').oninput({target:guardListToggle});
+    await [...timers.values()].find(x=>x.delay===400).fn();assert.equal(posted.guardListEnabled,false);
+    guardListToggle.checked=true;ids.get('settings').oninput({target:guardListToggle});
+    await [...timers.values()].find(x=>x.delay===400).fn();assert.equal(posted.guardListEnabled,true);
+    guardListAuto.checked=false;ids.get('settings').oninput({target:guardListAuto});
+    await [...timers.values()].find(x=>x.delay===400).fn();assert.equal(posted.guardListAutoScroll,false);
+    const directionDown=ids.get('guardListDirectionDown');directionDown.checked=true;ids.get('guardListDirectionUp').checked=false;
+    ids.get('settings').oninput({target:directionDown});await [...timers.values()].find(x=>x.delay===400).fn();assert.equal(posted.guardListDirection,'down');
+    const newestTop=ids.get('guardListTop');newestTop.checked=true;ids.get('guardListBottom').checked=false;
+    ids.get('settings').oninput({target:newestTop});await [...timers.values()].find(x=>x.delay===400).fn();assert.equal(posted.guardListNewest,'top');
+    const listFrame=elements.find(e=>e.className==='guard-list-move');assert.ok(listFrame);
+    listFrame.onpointerdown(pointer);listFrame.onpointermove({clientX:100,clientY:50});await listFrame.onpointerup();
+    assert.equal(posted.guardListX,11);assert.equal(posted.guardListY,20);
+    const listResize=elements.find(e=>e.dataset.t==='guardListResize');assert.ok(listResize);
+    listResize.onpointerdown(pointer);listFrame.onpointermove({clientX:100,clientY:50});await listFrame.onpointerup();
+    assert.equal(posted.guardListWidth,34);assert.equal(posted.guardListHeight,90);
+    events.onmessage({data:JSON.stringify({type:'config',data:{...defaults,language,guardListAsset2:'/media/bg-2.png'}})});
+    const preview2=elements.find(e=>e.className==='guard-item guard-item-preview'&&e.dataset.level==='2');
+    const preview3=elements.find(e=>e.className==='guard-item guard-item-preview'&&e.dataset.level==='3');
+    assert.ok(preview2&&preview3);
+    assert.equal(preview2.dataset.custom,'true');assert.match(preview2.style.backgroundImage,/bg-2\.png/);
+    assert.equal(preview3.dataset.custom,'false','tiers keep independent backgrounds');
+    const backgroundReset=elements.find(e=>e.dataset.t==='guardListBackgroundReset');assert.ok(backgroundReset);
+    await backgroundReset.onclick({preventDefault(){}});assert.equal(posted.guardListAsset3,null);
+    const listReset=elements.find(e=>e.dataset.t==='guardListReset');assert.ok(listReset);
+    await listReset.onclick({preventDefault(){}});
+    for(const key of ['guardListEnabled','guardListOpacity','guardListX','guardListY','guardListWidth','guardListHeight','guardListItemWidth','guardListGap','guardListAutoScroll','guardListDirection','guardListScrollSpeed','guardListNewest'])assert.equal(posted[key],defaults[key]);
+    assert.equal(Object.hasOwn(posted,'guardX'),false);assert.equal(Object.hasOwn(posted,'scX'),false);assert.equal(Object.hasOwn(posted,'guardListAsset2'),false,'layout reset keeps backgrounds');
+    const listClear=elements.find(e=>e.dataset.t==='guardListClear');assert.ok(listClear);
+    await listClear.onclick({preventDefault(){}});
     // The bottom history panel groups one viewer's guard/SC/gift and shows battery amounts.
     events.onmessage({data:JSON.stringify({type:'history',data:{room:'123',viewerCount:2,battery:4270,unknownBattery:false,viewers:[
       {uid:'1',user:'观众A',avatar:'/cache/test-avatar',totalBattery:3960,unknownBattery:false,items:[

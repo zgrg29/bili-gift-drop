@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeGuard,GuardQueue,guardBox,guardCrops,guardDefaultRatio} from '../src/shared/guard.mjs';
+import {normalizeGuard,GuardQueue,guardBox,guardCrops,guardDefaultRatio,guardTerm,guardSpriteStyle,guardSpriteSize} from '../src/shared/guard.mjs';
 import {defaults,config} from '../src/shared/rules.mjs';
 test('guard fields, special duration, freshness and supplementary notifications',()=>{
  const now=1800000000000,stamp=now/1000;
@@ -58,7 +58,7 @@ test('guard renderer preserves animation on language/opacity, swaps custom media
   getContext(){return {drawImage(){}};}
  }
  const body=new Element('body');
- const sandbox={t,guardBox,guardCrops,guardDefaultRatio,Intl,Date,Image:class{complete=true;naturalWidth=2172;},document:{createElement:t=>new Element(t),body},setInterval:fn=>{tick=fn;}};
+ const sandbox={t,guardBox,guardCrops,guardDefaultRatio,guardTerm,Intl,Date,Image:class{complete=true;naturalWidth=2172;},document:{createElement:t=>new Element(t),body},setInterval:fn=>{tick=fn;}};
  const source=(await readFile(new URL('../src/overlay/guard.mjs',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace('export function','function');
  const mediaSource=(await readFile(new URL('../src/shared/guard-media.mjs',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace('export class','class');
  vm.runInNewContext(mediaSource+'\n'+source,sandbox);sandbox.guardOverlay({addEventListener:(_,fn)=>listeners.push(fn)},()=>c);

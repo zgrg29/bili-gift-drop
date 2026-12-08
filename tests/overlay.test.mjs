@@ -10,7 +10,7 @@ test('overlay event/render integration: storm, region clipping, language change,
  let next,events,clock=0,latest,clips=0,draws=0;
  const context=new Proxy({},{get(target,key){return target[key]??(()=>{if(key==='clip')clips++;if(key==='fillText')draws++;});},set(target,key,value){target[key]=value;return true;}});
  const canvas={style:{},getContext:()=>context};
- const sandbox={superchat(){},guardOverlay(){},window:{addEventListener(){}},Crowd,region,collisionPairs,defaults,t,console,Math,Map,JSON,Image:class{},ResizeObserver:class{observe(){}},document:{querySelector:()=>canvas,documentElement:{}},location:{origin:'http://test'},parent:{postMessage(s){latest=s;}},performance:{now:()=>clock},EventSource:class{constructor(){events=this;}},requestAnimationFrame(fn){next=fn;}};
+ const sandbox={superchat(){},guardOverlay(){},guardList(){},window:{addEventListener(){}},Crowd,region,collisionPairs,defaults,t,console,Math,Map,JSON,Image:class{},ResizeObserver:class{observe(){}},document:{querySelector:()=>canvas,documentElement:{}},location:{origin:'http://test'},parent:{postMessage(s){latest=s;}},performance:{now:()=>clock},EventSource:class{constructor(){events=this;}},requestAnimationFrame(fn){next=fn;}};
  vm.runInNewContext(source,sandbox);
  const send=(type,data)=>events.onmessage({data:JSON.stringify({type,data})});
  send('init',{config:{...defaults,regionY:70,regionHeight:30,maxCoverage:5}});
@@ -30,7 +30,7 @@ test('overlay draws sizes from unit price and saved settings without resizing ex
  let events,next,clock=0;const sizes=[];
  const ctx=new Proxy({roundRect(x,y,w){sizes.push(w);}},{get:(o,k)=>o[k]??(()=>{})});
  const canvas={style:{},getContext:()=>ctx};
- const sandbox={superchat(){},guardOverlay(){},window:{addEventListener(){}},Crowd,region,collisionPairs,defaults,t,Math,Map,JSON,Image:class{},ResizeObserver:class{observe(){}},document:{querySelector:()=>canvas,documentElement:{}},location:{origin:'http://test'},parent:{postMessage(){}},performance:{now:()=>clock},EventSource:class{constructor(){events=this;}},requestAnimationFrame(fn){next=fn;}};
+ const sandbox={superchat(){},guardOverlay(){},guardList(){},window:{addEventListener(){}},Crowd,region,collisionPairs,defaults,t,Math,Map,JSON,Image:class{},ResizeObserver:class{observe(){}},document:{querySelector:()=>canvas,documentElement:{}},location:{origin:'http://test'},parent:{postMessage(){}},performance:{now:()=>clock},EventSource:class{constructor(){events=this;}},requestAnimationFrame(fn){next=fn;}};
  vm.runInNewContext(source,sandbox);
  const send=(type,data)=>events.onmessage({data:JSON.stringify({type,data})});
  const cfg={...defaults,minGiftScale:50,maxGiftScale:150,maxGiftScaleAmount:100};

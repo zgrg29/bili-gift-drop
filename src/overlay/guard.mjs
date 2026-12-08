@@ -1,6 +1,6 @@
 import {t} from '/src/shared/i18n/index.mjs';
 import {GuardMedia} from '/src/shared/guard-media.mjs';
-import {guardBox,guardCrops} from '/src/shared/guard.mjs';
+import {guardBox,guardCrops,guardTerm} from '/src/shared/guard.mjs';
 export function guardOverlay(events,getConfig){
   const media=new GuardMedia(()=>render());let state={current:null,pending:0},id=null;const sprite=document.createElement('canvas'),sheet=new Image();sprite.className='guard-sprite';sheet.src='/src/overlay/assets/guard-ships-v1.png';sheet.onload=()=>render();
   const root=document.createElement('div');root.className='guard-effect';
@@ -14,7 +14,7 @@ export function guardOverlay(events,getConfig){
     const url=x.avatar?.startsWith('/cache/')?x.avatar:x.demo?'/src/overlay/assets/demo-avatar.svg':null;
     if(avatar.getAttribute('src')!==url){avatar.hidden=!url;fallback.hidden=!!url;if(url)avatar.src=url;else avatar.removeAttribute('src');}
     avatar.onerror=()=>{avatar.hidden=true;fallback.hidden=false;};
-    term.textContent=t(l,x.unit==='月'?(x.count===1?'guardMonth':'guardMonths'):x.unit?'guardSpecial':'guardUnknown',{count:new Intl.NumberFormat(l).format(x.count),level:t(l,'guard'+x.level),unit:x.unit??''});
+    term.textContent=guardTerm(x,l);
     const asset=c['guardAsset'+x.level]??null;if(customUrl!==asset){customUrl=asset;customNode?.remove();customNode=null;if(asset){customNode=document.createElement(/\.(mp4|webm)$/.test(asset)?'video':'img');customNode.src=asset;customNode.className='guard-custom';if(customNode.tagName==='VIDEO'){customNode.muted=true;customNode.loop=true;customNode.autoplay=true;customNode.playsInline=true;}customNode.onerror=()=>{customNode.hidden=true;sprite.hidden=false;};ship.append(customNode);}}sprite.hidden=!!(asset&&customNode&&!customNode.hidden);
     const crop=guardCrops[x.level];if(sheet.complete&&sheet.naturalWidth){sprite.width=crop[2];sprite.height=crop[3];sprite.getContext('2d').drawImage(sheet,...crop,0,0,crop[2],crop[3]);}
   }

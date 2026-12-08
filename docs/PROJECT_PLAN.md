@@ -1,6 +1,25 @@
 # 项目规划与工程进度
 
-## 2026-11-12 v0.6.18 SC 停止滚动与最新位置（当前状态）
+## 2026-12-08 v0.7.0 大航海列表（当前状态）
+
+- 当前版本为 **v0.7.0**（正式版），取代 v0.6.18；Windows x64 EXE/ZIP、三语发布说明和 SHA256SUMS 已构建。本轮按用户授权执行 Git 提交、`v0.7.0` 标签、远程推送和 GitHub 正式 Release（Draft/Pre-release 关闭、Latest 开启）；发布后以远程仓库和最终发布报告为准。下方 v0.6.18「SC 停止滚动与最新位置」章节保留为历史状态。
+- 需求：在现有舰长/提督/总督上舰特效之外，新增独立的「本场直播大航海列表」。按本场真实购买/续费事件逐条展示头像、昵称、等级和本次购买月数；与上舰特效独立开关；参考 SC 列表实现位置/宽高、拖动缩放、项目尺寸/间距、自动滚动/方向/速度、新记录顶部/底部加入、三级默认/自定义背景、预览与恢复默认；不引入过期、折叠、超时删除或状态切换。用户确认：仅本次运行保留（重启清空）、自动滚动复用 SC 往返逻辑、列表默认开启、升版本并打包 Windows。
+- 字段语义（已核对现有 `normalizeGuard` 与 blivedm 网页协议模型）：`guard_level` 3/2/1 = 舰长/提督/总督；`pay_info.num`（或 `GUARD_BUY` 的 `num`）是购买数量，单位由 `pay_info.unit` 决定；**只有 `unit === '月'` 时才把 `num` 显示为月数**，其他单位保留原文，缺单位显示「期限未知」，不用 `price` 或 `start/end_time` 反推；`start_time` 是购买时间（`end_time` 与它相同，不能当有效期）；`price` 的单价/总价口径仍未被真实样本复核，列表不展示金额；头像优先事件 `face`，异步补全并只使用本地 `/cache/`；`option.source !== 0` 的补充通知跳过。
+- 已实现：
+  - 新增内存 `GuardList`（`src/shared/guard-list.mjs`），按 `normalizeGuard` 的跨格式 `key` 去重；同一次购买的 `GUARD_BUY` 与富通知只补 `unit`/`avatar`/`user`，不新增记录；不同 `start_time`（续费/再次购买）和不同等级（升级）各自成条；无条数上限，不按时间/滚动/折叠删除；`clear()` 清空。
+  - 服务端 `src/server/index.mjs`：记录列表并广播 `guard-list-add` / `guard-list-update` / `guard-list`；`init.guardList` 提供快照；`/api/guard-test` 同时驱动特效与列表（仅列表开启时也可测试）；`/api/guard-list-clear`；`/api/clear` 与换房清空；`/api/guard-upload?kind=list` 只接受 PNG/JPEG/WebP/GIF，存 `guardListAsset{level}`，与特效素材分开。
+  - overlay：新增 `src/overlay/guard-list.mjs` 与共享 `src/shared/guard-list.css`；3:1 卡片、头像/昵称/等级/月数、三级蓝/紫/金配色与现有 `guard-ships-v1.png` 像素舰船水印；自定义背景 cover 居中裁剪并保留暗色 scrim；顶部/底部排序、关闭自动滚动锚定最新、开启时按方向往返（复用 `scrollRange`）、可视区域外记录保留；语言/头像异步更新不重建列表。
+  - 控制台：`大航海` 分区拆成「大航海上舰特效」与「大航海列表」两个子模块；新增列表开关/透明度/位置/宽高/项目宽度/间距/自动滚动/方向/速度/新记录位置；共享预览新增青色列表框，支持拖动、右下角缩放、方向键和数值输入；三级背景预览、选择图片、恢复默认背景；恢复列表默认设置（保留背景）与清空列表；模拟上舰沿用三级按钮和月数输入。
+  - 配置：`guardListEnabled:true`、`guardListX:1`、`guardListY:10`、`guardListWidth:24`、`guardListHeight:80`、`guardListOpacity:100`、`guardListItemWidth:100`、`guardListGap:8`、`guardListAutoScroll:true`、`guardListDirection:'up'`、`guardListScrollSpeed:20`、`guardListNewest:'bottom'`、`guardListAsset1/2/3:null`；旧配置缺字段自动默认，数值/枚举/图片路径校验与区域钳制；语言切换保持。
+  - 复用整理：`guardTerm()` 统一特效与列表的月数/特殊单位文案；`guardSpriteStyle()` 按现有 sprite 尺寸裁剪；`scrollRange()` 在保持 `scrollSC()` 行为不变的前提下支持初始方向。
+  - 三语：新增全部列表控件/说明/背景提示/清空/恢复默认文案，更新预览编辑提示。
+- 生命周期与限制：列表是本次运行 + 当前房间的内存状态；断线自动重连保留；手动重连同房间不清空；换房、清空画面、专用清空按钮、重启清除。项目没有可靠的直播开始/结束识别（未轮询 `live_status`，未处理 `LIVE`/`PREPARING`），因此不会自动切场，跨场需手动清空。关闭列表只隐藏画面，仍继续记录；重新开启显示本场已记录事件。同一用户同一秒、同等级、同数量的两次独立购买可能因 key 相同合并；无真实样本前不声称真实上舰闭环。
+- 验证：`node --test --test-isolation=none` **73/73 通过**（原 68 项保留；新增列表配置/旧配置/JSON、单位语义、逐事件/去重/续费/升级、无上限、盒子与 sprite、渲染排序/锚定/滚动/更新/背景/隐藏/清空/200 条、控制台两模块/拖动缩放/背景预览/恢复默认/清空/三语）。隔离源码 HTTP/SSE `scripts/smoke-guard-list.mjs` 通过；`scripts/smoke-guard.mjs` 增加「仅列表开启」场景。Chrome 154 无头 + CDP 实测 1920×1080 overlay 5 条记录（576×192、3:1、底部 `scrollTop=330`、顶部 `0`、自动滚动位移、自定义提督背景、可视区外保留），控制台预览 5 条同序，390px 中日英无横向溢出；截图 `docs/screenshots/guard-list-*.png`。Windows v0.7.0 EXE/ZIP 已构建，`node scripts/smoke-windows.mjs` 通过启动/重复启动、HTTP/SSE、SC、大航海、大航海列表、三语、配置重启持久化、全部内嵌源码逐字节一致和退出端口释放。
+- 发布产物：`dist/BiliGiftDrop-v0.7.0-windows-x64.zip`（36,583,297 字节）、`dist/BiliGiftDrop-windows-x64.exe`（95,546,368 字节）、`dist/RELEASE_TAG.txt`（`v0.7.0`）、`dist/RELEASE_TITLE.txt`、`dist/RELEASE_NOTES.md`、`dist/SHA256SUMS.txt`；三语发布说明见 `docs/releases/v0.7.0.md`。GitHub Release：https://github.com/zgrg29/bili-gift-drop/releases/tag/v0.7.0 （正式版，Latest）。ZIP 与 EXE 的 SHA-256 分别为 `c22ebfc81abd17f773c86dc793bbd1ec780bb0ec941303e360db16dcd9e7a0a3` 和 `0df5b1a77cb3620a34194e901c55fce538068b2a4e26312676558f4c4a277086`。
+- 未验收：真实 B 站上舰/续费/升级事件及 `pay_info.unit`/`pay_info.num` 实际取值、同一购买的多格式重复通知、交易标识稳定性；真实直播换场/房；真实 OBS 实机；完整三语窄屏所有控件逐项视觉；全部视频编码、长期高峰、全新 Windows 环境。列表无条数上限，长直播性能未做长期高峰验收。自动测试、HTTP/SSE 和浏览器合成事件不能替代真实平台/OBS 验收。
+- 文档：README 三语、`docs/WINDOWS.md`、`docs/ACCEPTANCE.md`、`docs/releases/v0.7.0.md`、`log/2026-12-08-guard-list.md` 和 `log/README.md` 已同步。
+
+## 2026-11-12 v0.6.18 SC 停止滚动与最新位置（历史状态）
 
 - 当前版本为 **v0.6.18 Preview**，取代 v0.6.17；Windows x64 EXE/ZIP、三语发布说明和 SHA256SUMS 已构建。未提交、未打 Git 标签、未推送、未发布远程 Release；`dist/RELEASE_TAG.txt` 和 `docs/releases/v0.6.18.md` 已准备。下方 v0.6.17「登录自动保存」章节保留为历史状态。
 - 需求：日本主播反馈开启「SC 永久显示」后，SC 超过画布垂直范围时新 SC 可能不可见；希望不滚动、让旧 SC 退出可见区域，并选择最新 SC 在顶部或底部。需求只改 SC 显示布局，不改连接、礼物、大航海、登录、金额/有效期、翻译、头像补全、历史数据结构或 100 条上限。

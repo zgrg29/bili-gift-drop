@@ -1,4 +1,4 @@
-export const defaults = {language:'zh-CN',historyCurrency:'battery',giftTranslation:true,guardEnabled:true,guardX:20,guardY:29,guardWidth:60,guardDuration:8,guardAnchor:'left',giftOpacity:100,scOpacity:100,guardOpacity:100,scEnabled:true,scPersistent:false,scDisableScroll:false,scNewestPosition:'bottom',scX:5,scY:5,scWidth:30,scCollapse:15,scHeight:100,scScrollSpeed:20,room:'',gravity:900,bounce:0.35,lifetime:30,maxObjects:120,includeFree:true,minGiftPrice:0,minGiftScale:50,maxGiftScale:150,maxGiftScaleAmount:100,maxCoverage:15,spawnRate:12,regionX:0,regionY:0,regionWidth:100,regionHeight:100};
+export const defaults = {language:'zh-CN',historyCurrency:'battery',giftTranslation:true,guardEnabled:true,guardX:20,guardY:29,guardWidth:60,guardDuration:8,guardAnchor:'left',giftOpacity:100,scOpacity:100,guardOpacity:100,guardListEnabled:true,guardListX:1,guardListY:10,guardListWidth:24,guardListHeight:80,guardListOpacity:100,guardListItemWidth:100,guardListGap:8,guardListAutoScroll:true,guardListDirection:'up',guardListScrollSpeed:20,guardListNewest:'bottom',guardListAsset1:null,guardListAsset2:null,guardListAsset3:null,scEnabled:true,scPersistent:false,scDisableScroll:false,scNewestPosition:'bottom',scX:5,scY:5,scWidth:30,scCollapse:15,scHeight:100,scScrollSpeed:20,room:'',gravity:900,bounce:0.35,lifetime:30,maxObjects:120,includeFree:true,minGiftPrice:0,minGiftScale:50,maxGiftScale:150,maxGiftScaleAmount:100,maxCoverage:15,spawnRate:12,regionX:0,regionY:0,regionWidth:100,regionHeight:100};
 export function config(input, previous=defaults) {
   const out={...previous};
   if (['zh-CN','ja','en'].includes(input.language)) out.language=input.language;
@@ -6,13 +6,23 @@ export function config(input, previous=defaults) {
   if(typeof input.giftTranslation==='boolean')out.giftTranslation=input.giftTranslation;
   if (typeof input.room==='string' && /^\d{0,12}$/.test(input.room)) out.room=input.room;
   // Gift caps stay user-controlled: min/max size, object count, area and spawn rate have no upper bound.
-  for (const [k,min,max] of [['giftOpacity',0,100],['scOpacity',0,100],['guardOpacity',0,100],['guardX',0,100],['guardY',0,89.5],['guardWidth',15,100],['guardDuration',1,null],['scHeight',10,100],['scScrollSpeed',0,120],['scX',0,80],['scY',0,90],['scWidth',20,80],['scCollapse',0,300],['minGiftScale',10,null],['maxGiftScale',10,null],['maxGiftScaleAmount',.001,100000],['gravity',100,2400],['bounce',0,0.85],['lifetime',5,120],['maxObjects',10,null],['maxCoverage',1,null],['spawnRate',1,null],['regionX',0,90],['regionY',0,90],['regionWidth',10,100],['regionHeight',10,100]]) {
+  for (const [k,min,max] of [['giftOpacity',0,100],['scOpacity',0,100],['guardOpacity',0,100],['guardListOpacity',0,100],['guardX',0,100],['guardY',0,89.5],['guardWidth',15,100],['guardDuration',1,null],['guardListX',0,80],['guardListY',0,90],['guardListWidth',20,80],['guardListHeight',10,100],['guardListItemWidth',30,100],['guardListGap',0,50],['guardListScrollSpeed',0,120],['scHeight',10,100],['scScrollSpeed',0,120],['scX',0,80],['scY',0,90],['scWidth',20,80],['scCollapse',0,300],['minGiftScale',10,null],['maxGiftScale',10,null],['maxGiftScaleAmount',.001,100000],['gravity',100,2400],['bounce',0,0.85],['lifetime',5,120],['maxObjects',10,null],['maxCoverage',1,null],['spawnRate',1,null],['regionX',0,90],['regionY',0,90],['regionWidth',10,100],['regionHeight',10,100]]) {
     if (Number.isFinite(input[k])) out[k]=max===null?Math.max(min,input[k]):Math.min(max,Math.max(min,input[k]));
   }
   // Both layout bounds depend on media metadata and are resolved by guardBox.
   if(typeof input.guardEnabled==='boolean')out.guardEnabled=input.guardEnabled;
   if(input.guardAnchor==='center'||input.guardAnchor==='left')out.guardAnchor=input.guardAnchor;
-  for(const level of [1,2,3]){const k='guardAsset'+level,v=input[k];if(v===null||typeof v==='string'&&/^\/media\/[a-f0-9-]+\.(png|jpg|webp|gif|mp4|webm)$/.test(v))out[k]=v;}
+  if(typeof input.guardListEnabled==='boolean')out.guardListEnabled=input.guardListEnabled;
+  if(typeof input.guardListAutoScroll==='boolean')out.guardListAutoScroll=input.guardListAutoScroll;
+  if(input.guardListDirection==='up'||input.guardListDirection==='down')out.guardListDirection=input.guardListDirection;
+  if(input.guardListNewest==='top'||input.guardListNewest==='bottom')out.guardListNewest=input.guardListNewest;
+  for(const level of [1,2,3]){
+    const k='guardAsset'+level,v=input[k];if(v===null||typeof v==='string'&&/^\/media\/[a-f0-9-]+\.(png|jpg|webp|gif|mp4|webm)$/.test(v))out[k]=v;
+    // List backgrounds are still images only; videos are rejected on upload and in config.
+    const lk='guardListAsset'+level,lv=input[lk];if(lv===null||typeof lv==='string'&&/^\/media\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(lv))out[lk]=lv;
+  }
+  out.guardListWidth=Math.min(out.guardListWidth,100-out.guardListX);
+  out.guardListHeight=Math.min(out.guardListHeight,100-out.guardListY);
   out.scHeight=Math.min(out.scHeight,100-out.scY);
   out.scWidth=Math.min(out.scWidth,100-out.scX);
   if(typeof input.scEnabled==='boolean')out.scEnabled=input.scEnabled;

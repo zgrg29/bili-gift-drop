@@ -1,6 +1,7 @@
 import {Avatars} from './avatars.mjs';
 import {Profiles} from './profiles.mjs';
 import {normalizeGuard,GuardQueue} from '../shared/guard.mjs';
+import {GuardList} from '../shared/guard-list.mjs';
 import {normalizeSC,SCStore,scDuration} from '../shared/superchat.mjs';
 import {HistoryLedger} from '../shared/history.mjs';
 import {ExchangeRates} from './exchange.mjs';
@@ -18,7 +19,7 @@ import {Catalog} from './catalog.mjs';
 import {expandGiftV2} from './gift-v2.mjs';
 await mkdir(path.join(runtimeRoot,'data'),{recursive:true});
 let cfg={...defaults},configured=false;try{cfg=config(JSON.parse(await readFile(path.join(runtimeRoot,'data/config.json'),'utf8')));configured=true;}catch{}
-const scStore=new SCStore(cfg.scPersistent),guardQueue=new GuardQueue((cfg.guardDuration??8)*1000),historyLedger=new HistoryLedger(),exchange=new ExchangeRates();
+const scStore=new SCStore(cfg.scPersistent),guardQueue=new GuardQueue((cfg.guardDuration??8)*1000),guardList=new GuardList(),historyLedger=new HistoryLedger(),exchange=new ExchangeRates();
 let status='disconnected',warning=null;const clients=new Set(),catalog=new Catalog(),avatars=new Avatars(catalog),profiles=new Profiles(catalog),dedup=new Deduplicator();
 const login=new LoginStore({cacheImage:url=>catalog.cacheImage(url)});await login.load();
 let configWrites=Promise.resolve();
@@ -37,16 +38,24 @@ async function receive(msg){
     const command=msg.cmd?.split(':')[0];
     if(['GUARD_BUY','USER_TOAST_MSG','USER_TOAST_MSG_V2'].includes(command)){
       const item=normalizeGuard(msg);if(!item)return;
-      // Purchases remain in the thank-you ledger even when the effect is off or
-      // the animation queue is full; the queue only controls playback.
-      if(historyLedger.addGuard(item))sendHistoryAdd('guard',item);
       // Fetch only permitted CDN images; capture the connection generation across async work.
       const generation=live.generation,avatarUrl=item.avatar,itemMasked=needsName(item.user),guardKey=viewerKey(item.uid,item.user);item.avatar=null;
+      // Purchases stay in the session list and the thank-you ledger even when the
+      // effect/list toggle is off or the animation queue is full. Toggles only
+      // control rendering/playback; the list keeps one record per purchase event.
+      const listed=guardList.add(item);
+      if(listed.status==='added')send('guard-list-add',listed.item);
+      else if(listed.changes)send('guard-list-update',{key:item.key,...listed.changes});
+      if(historyLedger.addGuard(item))sendHistoryAdd('guard',item);
       const profileTask=itemMasked?profiles.resolve(item.uid,avatarUrl):avatars.resolve(item.uid,avatarUrl).then(avatar=>({avatar,name:null}));
       profileTask.then(profile=>{
         if(generation!==live.generation)return;
         const patch={};if(itemMasked&&profile.name)patch.user=profile.name;if(profile.avatar)patch.avatar=profile.avatar;
-        if(Object.keys(patch).length)updateHistoryViewer(guardKey,patch,generation);
+        if(Object.keys(patch).length){
+          updateHistoryViewer(guardKey,patch,generation);
+          const changed=guardList.update(item.key,patch);
+          if(changed)send('guard-list-update',{key:item.key,...changed});
+        }
         if(cfg.guardEnabled){const existing=[guardQueue.current,...guardQueue.pending].find(x=>x?.key===item.key);if(existing){if(profile.avatar)existing.avatar=profile.avatar;if(itemMasked&&profile.name)existing.user=profile.name;send('guard-state',guardQueue.snapshot());}}
       }).catch(()=>{});
       if(!cfg.guardEnabled)return;
@@ -109,18 +118,22 @@ const server=http.createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
     if(req.method==='GET'&&/^\/media\/[a-f0-9-]+\.(png|jpg|webp|gif|mp4|webm)$/.test(url.pathname)){const asset=await readFile(path.join(runtimeRoot,url.pathname));res.writeHead(200,{'Content-Type':mime[path.extname(url.pathname)],'Cache-Control':'public, max-age=86400'}).end(asset);return;}
     if(req.method==='POST'&&url.pathname==='/api/guard-upload'){
-      const level=Number(url.searchParams.get('level'));if(![1,2,3].includes(level))throw Error('invalid');
+      const level=Number(url.searchParams.get('level')),kind=url.searchParams.get('kind')??'effect';if(![1,2,3].includes(level)||!['effect','list'].includes(kind))throw Error('invalid');
       const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>32*1024*1024)throw Error('invalid');chunks.push(chunk);}const data=Buffer.concat(chunks);
       const ext=data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':data[0]===255&&data[1]===216&&data[2]===255?'jpg':/^GIF8[79]a$/.test(data.subarray(0,6).toString())?'gif':data.subarray(0,4).toString()==='RIFF'&&data.subarray(8,12).toString()==='WEBP'?'webp':data.subarray(4,8).toString()==='ftyp'?'mp4':data.subarray(0,4).equals(Buffer.from([26,69,223,163]))?'webm':null;
-      if(!ext)throw Error('invalid');const file='/media/'+randomUUID()+'.'+ext;await mkdir(path.join(runtimeRoot,'media'),{recursive:true});await writeFile(path.join(runtimeRoot,file),data);
-      const task=configWrites.catch(()=>{}).then(async()=>{const next=config({['guardAsset'+level]:file},cfg);await writeFile(path.join(runtimeRoot,'data/config.tmp'),JSON.stringify(next,null,2));await rename(path.join(runtimeRoot,'data/config.tmp'),path.join(runtimeRoot,'data/config.json'));cfg=next;configured=true;send('config',cfg);});configWrites=task;await task;res.writeHead(200,{'Content-Type':'application/json'}).end('{"ok":true}');return;
+      if(!ext)throw Error('invalid');
+      // List backgrounds are still images; video backgrounds are rejected here and in config().
+      if(kind==='list'&&['mp4','webm'].includes(ext))throw Error('invalid');
+      const file='/media/'+randomUUID()+'.'+ext;await mkdir(path.join(runtimeRoot,'media'),{recursive:true});await writeFile(path.join(runtimeRoot,file),data);
+      const key=(kind==='list'?'guardListAsset':'guardAsset')+level;
+      const task=configWrites.catch(()=>{}).then(async()=>{const next=config({[key]:file},cfg);await writeFile(path.join(runtimeRoot,'data/config.tmp'),JSON.stringify(next,null,2));await rename(path.join(runtimeRoot,'data/config.tmp'),path.join(runtimeRoot,'data/config.json'));cfg=next;configured=true;send('config',cfg);});configWrites=task;await task;res.writeHead(200,{'Content-Type':'application/json'}).end('{"ok":true}');return;
     }
     if(req.method==='GET'&&/^\/cache\/[a-f0-9]{64}$/.test(url.pathname)){const asset=await readFile(path.join(runtimeRoot,url.pathname));const type=asset.subarray(0,3).toString()==='GIF'?'image/gif':asset.subarray(8,12).toString()==='WEBP'?'image/webp':asset[0]===255?'image/jpeg':'image/png';res.writeHead(200,{'Content-Type':type,'Cache-Control':'public, max-age=86400'}).end(asset);return;}
     if(req.method==='GET'&&url.pathname==='/api/events'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});
       if(url.searchParams.get('history')==='1')res.history=true;
       clients.add(res);
-      const init={config:cfg,status,warning,configured,sc:scStore.list(),guard:guardQueue.snapshot(),gifts:giftList(),exchange:exchange.state,login:login.status()};
+      const init={config:cfg,status,warning,configured,sc:scStore.list(),guard:guardQueue.snapshot(),guardList:guardList.list(),gifts:giftList(),exchange:exchange.state,login:login.status()};
       if(res.history)init.history=historyLedger.snapshot();
       res.write(`data: ${JSON.stringify({type:'init',data:init})}\n\n`);
       req.on('close',()=>clients.delete(res));return;
@@ -145,12 +158,13 @@ const server=http.createServer(async(req,res)=>{
           if(persistentChanged&&!cfg.scPersistent)send('sc-list',scStore.list(now));
           send('config',cfg);
           if(persistentChanged&&cfg.scPersistent)send('sc-list',scStore.list(now));});configWrites=task;await task;break;}
-        case '/api/connect':if(!/^\d{1,12}$/.test(d.room)||Number(d.room)<1)throw Error('invalid');warning=null;send('warning',null);if(live.room!==d.room){guardQueue.clear();send('guard-state',guardQueue.snapshot());scStore.clear();send('sc-list',[]);}if(historyLedger.room!==d.room){historyLedger.reset(d.room);sendHistoryReset();}await live.connect(d.room);catalog.refresh(d.room).catch(()=>send('warning','catalog'));break;
-        case '/api/guard-test':{const level=Number(d.level??3),count=Number(d.count??1);if(![1,2,3].includes(level)||!Number.isSafeInteger(count)||count<1||count>1200)throw Error('invalid');const id=randomUUID();if(!cfg.guardEnabled)throw Error('invalid');if(guardQueue.add({id,key:id,demo:true,user:'',avatar:null,level,count,unit:'月'})==='full')throw Error('invalid');send('guard-state',guardQueue.snapshot());break;}
+        case '/api/connect':if(!/^\d{1,12}$/.test(d.room)||Number(d.room)<1)throw Error('invalid');warning=null;send('warning',null);if(live.room!==d.room){guardQueue.clear();send('guard-state',guardQueue.snapshot());guardList.clear();send('guard-list',[]);scStore.clear();send('sc-list',[]);}if(historyLedger.room!==d.room){historyLedger.reset(d.room);sendHistoryReset();}await live.connect(d.room);catalog.refresh(d.room).catch(()=>send('warning','catalog'));break;
+        case '/api/guard-test':{const level=Number(d.level??3),count=Number(d.count??1);if(![1,2,3].includes(level)||!Number.isSafeInteger(count)||count<1||count>1200)throw Error('invalid');if(!cfg.guardEnabled&&!cfg.guardListEnabled)throw Error('invalid');const id=randomUUID();const demo={id,key:id,demo:true,uid:'',user:'',avatar:null,level,count,unit:'月',stamp:Math.floor(Date.now()/1000)};if(cfg.guardEnabled&&guardQueue.add(demo)==='full')throw Error('invalid');const listed=guardList.add(demo);if(listed.status==='added')send('guard-list-add',listed.item);send('guard-state',guardQueue.snapshot());break;}
         case '/api/disconnect':live.stop();break;
         case '/api/sc-toggle':{const x=scStore.items.get(String(d.id));if(x){x.expanded=!!d.expanded;x.interactedAt=Date.now();send('sc-list',scStore.list());}break;}
         case '/api/sc-test':{const now=Date.now();const price=Number(d.price??30),duration=Number(d.duration??60);if(!Number.isFinite(price)||price<0||!Number.isFinite(duration)||duration<1||duration>7200)throw Error('invalid');const x={id:randomUUID(),demo:true,user:'',message:'',price,start:now,end:now+duration*1000,duration,color:'#2a60b2',background:'#edf5ff',text:'#172033'};scStore.add(x);send('sc',x);break;}
-        case '/api/clear':guardQueue.clear();send('guard-state',guardQueue.snapshot());scStore.clear();send('sc-list',[]);send('clear',null);break;
+        case '/api/clear':guardQueue.clear();send('guard-state',guardQueue.snapshot());guardList.clear();send('guard-list',[]);scStore.clear();send('sc-list',[]);send('clear',null);break;
+        case '/api/guard-list-clear':guardList.clear();send('guard-list',[]);break;
         case '/api/history-clear':historyLedger.clear();sendHistoryReset();break;
         case '/api/test':{const count=Number(d.count),price=Number(d.price);if(!Number.isInteger(count)||count<1||count>1000||!Number.isFinite(price)||price<0||price>100000)throw Error('invalid');const metadata=catalog.gifts.get(Number(d.giftId));const image=metadata?await catalog.cacheImage(metadata.image).catch(()=>null):null;send('gift',{id:randomUUID(),giftId:Number(d.giftId)||0,name:metadata?.name??null,user:null,demo:true,count,coinType:price?'gold':'silver',unitCoin:Math.round(price*1000),totalCoin:Math.round(price*1000)*count,image});break;}
         default:res.writeHead(404).end();return;
